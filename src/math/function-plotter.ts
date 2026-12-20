@@ -1,6 +1,6 @@
+import { Path } from '../kite/path';
 import { CoordinatePlane } from './coordinates';
 
-/** Options accepted by `FunctionPlot`. */
 export interface FunctionPlotOptions {
   fn: (x: number) => number;
   domain?: [number, number];
@@ -70,5 +70,49 @@ export class FunctionPlotter {
     }
 
     return { pathData, points };
+  }
+
+  /**
+   * Samples the function into vector geometry instead of an SVG string.
+   * The result is a `Path`, so it can be drawn by any renderer and animated
+   * with Create or Transform; segments that leave the plot area or jump across
+   * a discontinuity start a new subpath instead of drawing a false line.
+   * @param plane - Mapping from math coordinates to pixels.
+   * @param options - Set `clampToPlane` to false to keep points outside the plot area.
+   * @returns The sampled path, honoring drawProgress.
+   */
+  toPath(plane: CoordinatePlane, options: { clampToPlane?: boolean } = {}): Path {
+    const clamp = options.clampToPlane ?? true;
+    const [xStart, xEnd] = this.domain;
+    const currentEnd = xStart + (xEnd - xStart) * this.drawProgress;
+    const currentSamples = Math.max(2, Math.floor(this.samples * this.drawProgress));
+    const builder = Path.builder();
+    const jumpLimit = plane.height;
+    let previous: { px: number; py: number } | null = null;
+
+    const step = (currentEnd - xStart) / (currentSamples - 1);
+    for (let i = 0; i < currentSamples; i++) {
+      const x = xStart + i * step;
+      let y: number;
+      try {
+        y = this.fn(x);
+      } catch {
+        previous = null;
+        continue;
+      }
+      if (!Number.isFinite(y)) {
+        previous = null;
+        continue;
+      }
+      const { px, py } = plane.toPixels(x, y);
+      if (clamp && (px < plane.padding || px > plane.width - plane.padding || py < plane.padding || py > plane.height - plane.padding)) {
+        previous = null;
+        continue;
+      }
+      if (previous === null || Math.abs(py - previous.py) > jumpLimit) builder.moveTo(px, py);
+      else builder.lineTo(px, py);
+      previous = { px, py };
+    }
+    return builder.build();
   }
 }
