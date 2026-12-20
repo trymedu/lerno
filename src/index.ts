@@ -3,6 +3,8 @@ export * from './branding';
 
 // Mathematics & Manim.js Primitives
 export * from './math/coordinates';
+export * from './math/axes';
+export * from './math/axes-labels';
 export * from './math/function-plotter';
 export * from './math/calculus';
 export * from './math/vector';
@@ -14,6 +16,7 @@ export * from './physics/projectile';
 export * from './chemistry/molecule';
 
 // Content document contract
+export * from './text/math-typeset';
 export * from './content/schema';
 export * from './content/document';
 export * from './content/presets';
@@ -33,6 +36,7 @@ export * from './runtime/flows';
 export * from './runtime/variables';
 export * from './runtime/interactions';
 export * from './runtime/stage';
+export * from './runtime/scene';
 export * from './runtime/session';
 
 
