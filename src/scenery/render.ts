@@ -1,3 +1,4 @@
+import type { Path } from '../kite/path';
 import type { Shape } from '../kite/shape';
 import type { PointerEventType, PointerInfo } from './input';
 
@@ -17,7 +18,6 @@ export interface RenderSource {
   handlePointer(type: PointerEventType, pointer: PointerInfo): void;
 }
 
-/** Shape of `RenderBase`. */
 export interface RenderBase {
   transform?: string;
   opacity?: number;
@@ -26,13 +26,11 @@ export interface RenderBase {
   source?: RenderSource;
 }
 
-/** Shape of `GroupRender`. */
 export interface GroupRender extends RenderBase {
   type: 'group';
   children: RenderElement[];
 }
 
-/** Shape of `RectRender`. */
 export interface RectRender extends RenderBase {
   type: 'rect';
   x: number;
@@ -45,7 +43,6 @@ export interface RectRender extends RenderBase {
   strokeWidth?: number;
 }
 
-/** Shape of `CircleRender`. */
 export interface CircleRender extends RenderBase {
   type: 'circle';
   centerX: number;
@@ -56,7 +53,6 @@ export interface CircleRender extends RenderBase {
   strokeWidth?: number;
 }
 
-/** Shape of `LineRender`. */
 export interface LineRender extends RenderBase {
   type: 'line';
   x1: number;
@@ -68,7 +64,6 @@ export interface LineRender extends RenderBase {
   dash?: string;
 }
 
-/** Shape of `PathRender`. */
 export interface PathRender extends RenderBase {
   type: 'path';
   shape: Shape;
@@ -78,7 +73,16 @@ export interface PathRender extends RenderBase {
   dash?: string;
 }
 
-/** Shape of `TextRender`. */
+/** Vector geometry ready for interpolation; unlike PathRender it holds a Path, not SVG commands. */
+export interface VectorRender extends RenderBase {
+  type: 'vector';
+  path: Path;
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  dash?: string;
+}
+
 export interface TextRender extends RenderBase {
   type: 'text';
   x: number;
@@ -91,7 +95,6 @@ export interface TextRender extends RenderBase {
   baseline?: 'auto' | 'middle' | 'hanging';
 }
 
-/** Shape of `ImageRender`. */
 export interface ImageRender extends RenderBase {
   type: 'image';
   x: number;
@@ -102,7 +105,6 @@ export interface ImageRender extends RenderBase {
   alt?: string;
 }
 
-/** Shape of `MathRender`. */
 export interface MathRender extends RenderBase {
   type: 'math';
   /** LaTeX source. The display owns the typesetting engine, not the core. */
@@ -114,20 +116,19 @@ export interface MathRender extends RenderBase {
   anchor?: 'start' | 'middle' | 'end';
 }
 
-/** Shape of `ExtensionRender`. */
 export interface ExtensionRender extends RenderBase {
   type: 'extension';
   rendererId: string;
   data: unknown;
 }
 
-/** Framework-agnostic node of the render tree. */
 export type RenderElement =
   | GroupRender
   | RectRender
   | CircleRender
   | LineRender
   | PathRender
+  | VectorRender
   | TextRender
   | ImageRender
   | MathRender

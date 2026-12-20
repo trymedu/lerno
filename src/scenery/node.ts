@@ -1,9 +1,17 @@
 import { Matrix3, Vector2, v2 } from '../dot';
+import { Path } from '../kite/path';
+import {
+  matchMathLayout,
+  typesetMath,
+  type MathLayout,
+  type MathMatch,
+  type MathMetrics,
+  type TypesetOptions,
+} from '../text/math-typeset';
 import type { Shape } from '../kite/shape';
 import type { InputListener, PointerEventType, PointerInfo } from './input';
 import type { RenderElement, RenderSource } from './render';
 
-/** Options accepted by `Node`. */
 export interface NodeOptions {
   visible?: boolean;
   opacity?: number;
@@ -178,7 +186,6 @@ export class Node implements RenderSource {
   }
 }
 
-/** Options accepted by `RectNode`. */
 export interface RectNodeOptions extends NodeOptions, PaintStyle {
   radius?: number;
 }
@@ -210,7 +217,6 @@ export class RectNode extends Node {
   }
 }
 
-/** Options accepted by `CircleNode`. */
 export interface CircleNodeOptions extends NodeOptions, PaintStyle {}
 
 /**
@@ -238,7 +244,6 @@ export class CircleNode extends Node {
   }
 }
 
-/** Options accepted by `LineNode`. */
 export interface LineNodeOptions extends NodeOptions, PaintStyle {}
 
 /**
@@ -268,7 +273,6 @@ export class LineNode extends Node {
   }
 }
 
-/** Options accepted by `PathNode`. */
 export interface PathNodeOptions extends NodeOptions, PaintStyle {}
 
 /**
@@ -292,7 +296,6 @@ export class PathNode extends Node {
   }
 }
 
-/** Options accepted by `TextNode`. */
 export interface TextNodeOptions extends NodeOptions {
   fill?: string;
   fontSize?: number;
@@ -336,7 +339,6 @@ export class TextNode extends Node {
   }
 }
 
-/** Options accepted by `ImageNode`. */
 export interface ImageNodeOptions extends NodeOptions {
   alt?: string;
 }
@@ -370,7 +372,6 @@ export class ImageNode extends Node {
   }
 }
 
-/** Options accepted by `MathNode`. */
 export interface MathNodeOptions extends NodeOptions {
   fill?: string;
   fontSize?: number;
@@ -411,6 +412,97 @@ export class MathNode extends Node {
       anchor: this.style.anchor,
     };
   }
+
+  /**
+   * Typesets the source with the core engine instead of the display's TeX.
+   * Only the supported TeX subset can be laid out; full LaTeX stays with the
+   * display. The layout is relative to this node's baseline origin.
+   * @param options - Metrics and script scale; the node's font size is the default size.
+   * @returns Positioned runs and rules.
+   */
+  layout(options: TypesetOptions = {}): MathLayout {
+    return typesetMath(this.latex, { size: this.style.fontSize ?? 32, ...options });
+  }
+
+  /**
+   * Matches this node's layout against another node's.
+   * The result drives a part-by-part transform: pairs move, exits fade out,
+   * and enters fade in.
+   * @param other - Target node.
+   * @param options - Metrics and script scale shared by both layouts.
+   * @returns Paired, exiting, and entering runs.
+   */
+  matchTo(other: MathNode, options: TypesetOptions = {}): MathMatch {
+    return matchMathLayout(this.layout(options), other.layout(options));
+  }
+}
+
+export interface TypesetMathNodeOptions extends NodeOptions {
+  fill?: string;
+  fontSize?: number;
+  anchor?: 'start' | 'middle' | 'end';
+  metrics?: MathMetrics;
+  scriptScale?: number;
+}
+
+/**
+ * Math node drawn from the core typesetter, without a DOM or KaTeX.
+ * It lowers to ordinary text and line elements, so every display and the
+ * headless video renderer can draw it, and the pieces stay individually
+ * addressable through their structural keys.
+ */
+export class TypesetMathNode extends Node {
+  /**
+   * Creates a typeset math node.
+   * @param source - TeX subset source, for example `\frac{1}{2}`.
+   * @param x - Anchor x-coordinate.
+   * @param y - Baseline y-coordinate.
+   * @param style - Fill, font size, anchor, and typesetting options.
+   */
+  constructor(
+    public source: string,
+    public x: number,
+    public y: number,
+    private style: TypesetMathNodeOptions = {},
+  ) {
+    super(style);
+  }
+
+  /**
+   * The typeset layout at this node's font size.
+   * @returns Positioned runs and rules, relative to the baseline origin.
+   */
+  get layout(): MathLayout {
+    return typesetMath(this.source, {
+      size: this.style.fontSize ?? 32,
+      metrics: this.style.metrics,
+      scriptScale: this.style.scriptScale,
+    });
+  }
+
+  protected renderSelf(): RenderElement {
+    const layout = this.layout;
+    const anchor = this.style.anchor ?? 'start';
+    const originX = this.x - (anchor === 'middle' ? layout.width / 2 : anchor === 'end' ? layout.width : 0);
+    const fill = this.style.fill;
+    const children: RenderElement[] = [];
+
+    for (const run of layout.runs) {
+      children.push({ type: 'text', x: originX + run.x, y: this.y + run.y, text: run.text, fill, fontSize: run.size });
+    }
+    for (const rule of layout.rules) {
+      children.push({
+        type: 'line',
+        x1: originX + rule.x,
+        y1: this.y + rule.y,
+        x2: originX + rule.x + rule.width,
+        y2: this.y + rule.y,
+        stroke: fill,
+        strokeWidth: rule.thickness,
+      });
+    }
+    return { type: 'group', children };
+  }
 }
 
 /**
@@ -434,6 +526,43 @@ export class ExtensionNode extends Node {
 
   protected renderSelf(): RenderElement {
     return { type: 'extension', rendererId: this.rendererId, data: this.data };
+  }
+}
+
+export interface VectorNodeOptions extends NodeOptions {
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  dash?: string;
+}
+
+/**
+ * Node that draws a vector path.
+ * Shape is the authoring surface; Path is what animation morphs, so a node that
+ * takes part in transforms carries a Path directly.
+ */
+export class VectorNode extends Node {
+  /**
+   * Creates a vector node.
+   * @param path - Geometry to draw.
+   * @param style - Paint options plus the usual transform options.
+   */
+  constructor(
+    public path: Path,
+    private style: VectorNodeOptions = {},
+  ) {
+    super(style);
+  }
+
+  protected renderSelf(): RenderElement {
+    return {
+      type: 'vector',
+      path: this.path,
+      fill: this.style.fill,
+      stroke: this.style.stroke,
+      strokeWidth: this.style.strokeWidth,
+      dash: this.style.dash,
+    };
   }
 }
 
